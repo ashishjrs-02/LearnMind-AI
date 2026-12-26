@@ -1,6 +1,27 @@
+# Core LangChain
 langchain
 langchain-core
+
+# LLM integration
 langchain-groq
+
+# Environment configuration
 python-dotenv
+
+# YouTube transcript extraction
 youtube-transcript-api>=1.2,<2
+
+# Text splitting
+langchain-text-splitters
+
+# Vector database
+langchain-community
+faiss-cpu
+
+# Local CPU embeddings
+torch
+langchain-huggingface
+sentence-transformers
+
+# Testing
 pytest
