@@ -2,9 +2,8 @@
 .venv/
 venv/
 
-# Secret API keys
-.env
-.env.*
+# Environment variables and secret files
+.env*
 !.env.example
 
 # Python cache
