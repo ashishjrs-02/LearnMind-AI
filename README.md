@@ -1,273 +1,191 @@
 
-# LearnMind AI
+## Conversational and Multilingual RAG
 
-### Multi-Source RAG-Based Intelligent Learning Assistant
+LearnMind AI supports context-aware conversations
+with YouTube educational videos.
 
-LearnMind AI is an AI-powered learning assistant
-designed to help users understand educational
-content through natural language conversations.
+The system resolves follow-up questions using
+conversation history and normalizes Hindi and
+Hinglish questions into English retrieval queries.
 
-The current implementation supports YouTube-based
-Retrieval-Augmented Generation (RAG), persistent
-vector caching, source citations, and timestamp-based
-references.
+### Implemented Features
 
-## Current Features
+- Context-aware conversational RAG
+- Independent in-memory chat sessions
+- Recent conversation window of five turns
+- Context-aware query rewriting
+- English, Hindi and Hinglish query normalization
+- Original question preservation
+- Language-aware answer generation
+- Query normalization failure fallback
+- Timestamp-based source citations
+- Missing and invalid citation warnings
+- Session command routing
+- Retrieval debugging
+- Response time monitoring
+- Automated unit and regression testing
 
-- YouTube transcript extraction
-- Multiple YouTube URL format support
-- Recursive text splitting with overlap
-- Local Hugging Face sentence embeddings
-- FAISS vector similarity search
-- Groq-powered LLM answer generation
-- Context-grounded RAG responses
-- Source citation validation
-- YouTube timestamp references
-- Persistent FAISS vector caching
-- Automatic cache hit and miss detection
-- Recovery from selected cache loading errors
-- Command-line chatbot interface
-- Input validation and exception handling
-- 40 passing automated tests
-
-## Technology Stack
-
-| Technology | Purpose |
-|---|---|
-| Python 3.12 | Programming language |
-| LangChain | RAG orchestration |
-| Groq | LLM inference |
-| GPT-OSS-20B | Language model |
-| Hugging Face | Embedding model distribution |
-| Sentence Transformers | Local text embeddings |
-| FAISS | Vector similarity search |
-| PyTorch | Embedding model inference |
-| YouTube Transcript API | Transcript extraction |
-| Pytest | Automated testing |
-| Git and GitHub | Version control |
-
-## System Architecture
+## Conversational RAG Architecture
 
 ```mermaid
 flowchart TD
-    A[YouTube URL] --> B[Extract Video ID]
-    B --> C{Cache Available?}
-    C -->|Yes| D[Load Saved FAISS Index]
-    C -->|No| E[Fetch Transcript]
-    D --> F{Loading Successful?}
-    F -->|No| E
-    E --> G[Split Documents]
-    G --> H[Generate Embeddings]
-    H --> I[Create FAISS Index]
-    I --> J[Save Vector Store]
-    F -->|Yes| K[Initialize Retriever]
-    J --> K
-    L[User Question] --> K
-    K --> M[Retrieve Relevant Chunks]
-    M --> N[RAG Prompt]
-    N --> O[Groq LLM]
-    O --> P[Answer with Citations]
+    A[User Question] --> B[Input Validation]
+    B --> C{Application Command?}
+
+    C -->|Yes| D[Local Command Handler]
+    C -->|No| E[Recent Chat History]
+
+    E --> F[Query Rewriting and Normalization]
+    F --> G[Standalone English Retrieval Query]
+
+    G --> H[Hugging Face Query Embedding]
+    H --> I[FAISS Vector Search]
+    I --> J[Retrieved Documents]
+
+    J --> K[Context and Original Question]
+    K --> L[Groq LLM]
+    L --> M[Generated Answer]
+
+    M --> N[Citation Validation]
+    N --> O[Display Answer and Sources]
+
+    M --> P[Update Conversation Memory]
 ```
 
-## Project Structure
+## Session Commands
 
-```text
-LearnMind-AI/
-├── src/
-│   ├── __init__.py
-│   ├── youtube_loader.py
-│   ├── text_splitter.py
-│   ├── embeddings.py
-│   ├── vector_store.py
-│   ├── rag_chain.py
-│   ├── citations.py
-│   ├── cache_manager.py
-│   └── video_index.py
-├── tests/
-│   ├── test_youtube_loader.py
-│   ├── test_citations.py
-│   ├── test_cache_manager.py
-│   └── test_video_index.py
-├── check_groq.py
-├── check_embeddings.py
-├── check_splitter.py
-├── check_vector_store.py
-├── check_rag.py
-├── check_cache.py
-├── check_video_index.py
-├── main.py
-├── requirements.txt
-├── README.md
-├── .env.example
-└── .gitignore
-```
+| Command | Description |
+|---|---|
+| `/help` | Display available commands |
+| `/history` | Display conversation history |
+| `/clear` | Clear conversation memory |
+| `/stats` | Display session statistics |
+| `/debug` | Toggle retrieval debugging |
+| `exit` | Exit the application |
+| `quit` | Exit the application |
 
-## Installation
+Application commands are processed locally without
+invoking the RAG pipeline or external LLM APIs.
 
-### 1. Clone the repository
+## Multilingual Query Example
 
-```bash
-git clone https://github.com/ashishjrs-02/LearnMind-AI.git
-cd LearnMind-AI
-```
+Original question:
 
-### 2. Create a virtual environment
+    Python ke kya kya uses hain?
 
-```powershell
-py -3.12 -m venv .venv
-```
+Normalized retrieval query:
 
-### 3. Activate the virtual environment
+    What are the uses of Python?
 
-Windows PowerShell:
+Context-dependent follow-up:
 
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
+    What are its uses?
 
-### 4. Install dependencies
+Standalone retrieval query:
 
-```powershell
-python -m pip install -r requirements.txt
-```
+    What are the uses of Python?
 
-### 5. Configure environment variables
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Add your Groq API key to the `.env` file:
-
-```env
-GROQ_API_KEY=your_groq_api_key_here
-```
-
-Never commit real API keys to GitHub.
-
-## Run the Application
-
-```powershell
-python main.py
-```
-
-Enter a YouTube video URL and ask questions
-related to its content.
-
-Type `exit` or `quit` to close the chatbot.
-
-## Persistent Caching
-
-LearnMind AI saves generated FAISS indexes
-locally using a versioned video-ID-based cache.
-
-```text
-vector_store/
-└── v1/
-    └── video_id/
-        ├── index.faiss
-        └── index.pkl
-```
-
-For an existing valid cache, the application
-reuses stored document embeddings instead of
-repeating transcript extraction, text splitting,
-and document embedding generation.
-
-New user questions still require query embeddings.
-
-Only trusted, locally generated FAISS cache files
-should be loaded because pickle deserialization
-can execute malicious code.
-
-## Initial Performance Results
-
-Test video: Python beginner tutorial
-
-| Metric | Observed Result |
-|---|---:|
-| Transcript documents | 1,642 |
-| Text chunks | 80 |
-| Stored vectors | 80 |
-| Embedding dimensions | 384 |
-| Initial index creation | 30.19 seconds |
-| Sample retrieval time | 0.05 seconds |
-| FAISS index size | 122,925 bytes |
-| Metadata file size | 80,687 bytes |
-
-These results are from a single local test run.
-Performance varies with hardware, network
-conditions, model initialization, and video size.
-
-Cache loading benchmarks are pending.
+The original question is preserved for answer
+generation and conversation history.
 
 ## Automated Testing
 
 Run all tests:
 
-```powershell
+```bash
 python -m pytest -v
 ```
 
-Latest verified result:
+Latest verified test results:
 
-```text
-40 passed, 1 warning in 1.95s
-```
-
-| Test Category | Passing Tests |
+| Test Module | Passed |
 |---|---:|
-| YouTube URL validation | 12 |
-| Citation validation | 14 |
-| Cache management | 11 |
-| Video indexing and recovery | 3 |
-| Total | 40 |
+| YouTube Loader | 12 |
+| Citation Validation | 14 |
+| Cache Manager | 11 |
+| Video Index | 3 |
+| Chat Memory | 18 |
+| Query Rewriter | 5 |
+| Conversational RAG | 7 |
+| Session Commands | 2 |
+| Total | 72 |
+
+Verified result:
+
+    72 passed, 1 warning in 1.43s
+
+Mocking is used to test application logic and
+simulate API failures without consuming LLM quotas.
+
+## Observed Performance
+
+Test video ID: kqtD5dpn9C8
+
+| Metric | Observed Result |
+|---|---:|
+| Transcript Documents | 1642 |
+| Text Chunks | 80 |
+| Embedding Dimensions | 384 |
+| Initial Index Creation | 30.19 seconds |
+| Latest Cache Loading | 12.30 seconds |
+| Average Conversational Response | 2.59 seconds |
+| Automated Test Cases | 72 |
+
+The observed cache loading time was approximately
+59.26% lower than the original index creation time.
+
+These measurements are individual local observations,
+not controlled performance benchmarks.
+
+## Retrieval Improvement Example
+
+Question:
+
+    Python ke kya kya uses hain? Explain in Hindi.
+
+Retrieved chunk IDs before query normalization:
+
+    [7, 32, 26, 15]
+
+Retrieved chunk IDs after query normalization:
+
+    [32, 2, 7, 26]
+
+Relevant chunk ID: 2
+
+Query normalization improved retrieval in this example
+by bringing the relevant chunk into the top four results.
 
 ## Current Limitations
 
-- YouTube transcripts must be accessible.
-- Cloud-hosted transcript requests may be blocked.
-- Retrieval quality may vary across questions.
-- Hindi and Hinglish retrieval requires improvement.
-- Citation IDs are validated, but semantic citation
-  correctness is not fully verified.
-- Cache invalidation is manually versioned.
-- Concurrent cache writes are not yet supported.
-- Cache recovery tests currently use mocked failures.
-- The installed langchain-community package reports
-  a deprecation warning; migration review is planned.
-- Conversational memory is not yet implemented.
+- Conversation history is stored in memory and is
+  lost when the application closes.
+- Citation presence and numeric validity do not
+  guarantee semantic correctness.
+- The LLM may occasionally omit citations.
+- Query normalization may misinterpret ambiguous input.
+- Semantic similarity retrieval may rank irrelevant
+  chunks above relevant chunks.
+- English query normalization is primarily designed
+  for English-language source material.
+- YouTube transcript availability depends on the
+  video and network environment.
+- FAISS pickle files must only be loaded from
+  trusted, locally generated caches.
+- The current FAISS integration produces a
+  langchain-community deprecation warning.
+- Cloud deployment and persistent database storage
+  are not yet implemented.
 
 ## Development Roadmap
 
-- [x] Project setup and GitHub integration
-- [x] YouTube transcript extraction
-- [x] Text splitting and local embeddings
-- [x] FAISS vector store and retrieval
-- [x] RAG-based answer generation
-- [x] Source citations and timestamps
-- [x] Persistent vector caching
-- [x] Basic cache error recovery
-- [x] Automated unit testing
-- [ ] Conversational memory
-- [ ] Context-aware query rewriting
-- [ ] Hybrid search and reranking
-- [ ] Retrieval evaluation
-- [ ] PDF document support
-- [ ] Multi-source RAG
-- [ ] AI-generated notes and summaries
-- [ ] Quiz and MCQ generation
-- [ ] SQLite chat history
-- [ ] Streamlit web interface
-- [ ] Cloud deployment
-
-## Author
-
-Ashish
-
-GitHub: https://github.com/ashishjrs-02
-
-## Project Status
-
-Actively under development as a placement-oriented
-Generative AI and software engineering project.
+- [x] Day 1: Project Setup and YouTube Loader
+- [x] Day 2: RAG Pipeline and Source Citations
+- [x] Day 3: Persistent FAISS Caching
+- [x] Day 4: Conversational and Multilingual RAG
+- [ ] Day 5: Advanced Retrieval and Evaluation
+- [ ] Day 6: PDF and Multi-Source RAG
+- [ ] Day 7: AI Notes and Quiz Generation
+- [ ] Day 8: Streamlit User Interface
+- [ ] Day 9: Database and Persistent History
+- [ ] Day 10: Cloud Deployment and Final Testing

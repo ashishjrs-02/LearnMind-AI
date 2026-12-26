@@ -1,11 +1,18 @@
 
 from time import perf_counter
 
-from src.video_index import get_or_create_video_index
+from src.video_index import (
+    get_or_create_video_index
+)
 
 from src.vector_store import get_retriever
 
-from src.rag_chain import create_rag_chain
+from src.chat_memory import ChatMemory
+
+from src.conversational_rag import (
+    create_conversational_rag_chain,
+    ask_question
+)
 
 from src.citations import (
     get_cited_sources,
@@ -15,7 +22,7 @@ from src.citations import (
 
 
 # ==========================================
-# 1. Display application banner
+# 1. Application banner
 # ==========================================
 
 def display_banner():
@@ -23,12 +30,31 @@ def display_banner():
     print("=" * 60)
     print("               LEARNMIND AI")
     print("       Intelligent Learning Assistant")
-    print("          YouTube RAG Chatbot")
+    print("       Conversational YouTube RAG")
     print("=" * 60)
 
 
 # ==========================================
-# 2. Initialize chatbot with caching
+# 2. Display available commands
+# ==========================================
+
+def display_help():
+
+    print("\n" + "=" * 60)
+    print("AVAILABLE COMMANDS")
+    print("=" * 60)
+
+    print("/help     - Show available commands")
+    print("/history  - Show conversation history")
+    print("/clear    - Clear conversation memory")
+    print("/stats    - Show session statistics")
+    print("/debug    - Toggle debug mode")
+    print("exit      - Close the chatbot")
+    print("quit      - Close the chatbot")
+
+
+# ==========================================
+# 3. Initialize chatbot
 # ==========================================
 
 def initialize_chatbot(url: str):
@@ -37,16 +63,15 @@ def initialize_chatbot(url: str):
 
     print("\nInitializing video index...")
 
-    # Create new index or load existing index
     vector_store, cache_hit = (
         get_or_create_video_index(url)
     )
 
-    # Display cache status
-    if cache_hit:
-        print("\nIndex source: Saved cache")
-    else:
-        print("\nIndex source: Newly generated")
+    print(
+        "\nIndex source:",
+        "Saved cache" if cache_hit
+        else "Newly generated"
+    )
 
     print(
         "Total vectors:",
@@ -58,19 +83,17 @@ def initialize_chatbot(url: str):
         vector_store.index.d
     )
 
-    # Create retriever
-    print("\nInitializing retriever...")
-
+    # Create FAISS retriever
     retriever = get_retriever(
         vector_store,
         k=4
     )
 
-    # Create RAG chain
-    print("Initializing RAG chain...")
-
-    rag_chain = create_rag_chain(
-        retriever
+    # Create conversational RAG chain
+    rag_chain = (
+        create_conversational_rag_chain(
+            retriever
+        )
     )
 
     elapsed_time = (
@@ -80,7 +103,7 @@ def initialize_chatbot(url: str):
     print("\nChatbot initialized successfully!")
 
     print(
-        f"Total initialization time: "
+        f"Initialization time: "
         f"{elapsed_time:.2f} seconds"
     )
 
@@ -88,7 +111,109 @@ def initialize_chatbot(url: str):
 
 
 # ==========================================
-# 3. Display cited sources
+# 4. Display conversation history
+# ==========================================
+
+def display_history(memory: ChatMemory):
+
+    history = memory.get_history()
+
+    if not history:
+
+        print("\nConversation history is empty.")
+
+        return
+
+    print("\n" + "=" * 60)
+    print("CONVERSATION HISTORY")
+    print("=" * 60)
+
+    for index, message in enumerate(
+        history,
+        start=1
+    ):
+
+        role = (
+            "You"
+            if message.type == "human"
+            else "LearnMind AI"
+        )
+
+        print(
+            f"\n{index}. {role}:"
+        )
+
+        print(message.content)
+
+
+# ==========================================
+# 5. Display session statistics
+# ==========================================
+
+def display_stats(
+    memory: ChatMemory,
+    response_times: list[float],
+    session_start: float,
+    debug_mode: bool
+):
+
+    session_duration = (
+        perf_counter() - session_start
+    )
+
+    total_questions = len(response_times)
+
+    average_time = (
+
+        sum(response_times) / total_questions
+
+        if total_questions > 0
+
+        else 0.0
+    )
+
+    print("\n" + "=" * 60)
+    print("SESSION STATISTICS")
+    print("=" * 60)
+
+    print(
+        "Successful responses:",
+        total_questions
+    )
+
+    print(
+        "Current memory turns:",
+        memory.get_turn_count()
+    )
+
+    print(
+        "Total stored messages:",
+        len(memory.get_history())
+    )
+
+    print(
+        "Recent context messages:",
+        len(memory.get_recent_history())
+    )
+
+    print(
+        f"Average response time: "
+        f"{average_time:.2f} seconds"
+    )
+
+    print(
+        f"Session duration: "
+        f"{session_duration:.2f} seconds"
+    )
+
+    print(
+        "Debug mode:",
+        "ON" if debug_mode else "OFF"
+    )
+
+
+# ==========================================
+# 6. Display source citations
 # ==========================================
 
 def display_sources(answer, documents):
@@ -103,16 +228,26 @@ def display_sources(answer, documents):
         len(documents)
     )
 
+    # Warn about invalid citation numbers
     if invalid_citations:
 
         print(
-            "\nWarning: Invalid citations detected:",
+            "\nWarning: Invalid citations:",
             invalid_citations
         )
 
+    # Handle missing citations
     if not sources:
 
         print("\nNo valid sources cited.")
+
+        print(
+            "Note: This may be an unsupported "
+            "question or a citation-generation "
+            "failure. Verify the answer before "
+            "relying on it."
+        )
+
         return
 
     print("\n" + "-" * 60)
@@ -125,14 +260,20 @@ def display_sources(answer, documents):
         end = source["end"]
 
         start_label = (
+
             format_timestamp(start)
+
             if start is not None
+
             else "Unknown"
         )
 
         end_label = (
+
             format_timestamp(end)
+
             if end is not None
+
             else "Unknown"
         )
 
@@ -150,53 +291,233 @@ def display_sources(answer, documents):
 
 
 # ==========================================
-# 4. Chat loop
+# 7. Display debugging information
+# ==========================================
+
+def display_debug(result: dict):
+
+    print("\n" + "-" * 60)
+    print("RETRIEVAL DEBUG INFORMATION")
+    print("-" * 60)
+
+    print(
+        "Original question:",
+        result["question"]
+    )
+
+    print(
+        "Retrieval query:",
+        result["retrieval_query"]
+    )
+
+    print(
+        "Normalization failed:",
+        result["normalization_failed"]
+    )
+
+    print(
+        "Retrieved documents:",
+        len(result["documents"])
+    )
+
+    print(
+        "Retrieved chunk IDs:",
+        [
+            doc.metadata.get("chunk_id")
+            for doc in result["documents"]
+        ]
+    )
+
+    print(
+        "Conversation turns:",
+        result["history_turns"]
+    )
+
+
+# ==========================================
+# 8. Conversational chatbot loop
 # ==========================================
 
 def chat_loop(rag_chain):
 
-    print("\nYou can now ask questions about the video.")
+    # Create memory once per session
+    memory = ChatMemory(max_turns=5)
 
-    print("Type 'exit' or 'quit' to close the chatbot.")
+    # Store successful response times
+    response_times = []
+
+    # Track session duration
+    session_start = perf_counter()
+
+    # Debug mode is disabled initially
+    debug_mode = False
+
+    print("\nYou can now ask questions.")
+
+    print("Type /help to view commands.")
 
     while True:
 
-        question = input("\nYou: ").strip()
+        question = input(
+            "\nYou: "
+        ).strip()
 
-        # Exit condition
-        if question.lower() in ("exit", "quit"):
+        # ----------------------------------
+        # Exit command
+        # ----------------------------------
+
+        if question.lower() in (
+            "exit",
+            "quit"
+        ):
+
             break
 
-        # Empty question validation
+        # ----------------------------------
+        # Empty input validation
+        # ----------------------------------
+
         if not question:
 
-            print("Please enter a valid question.")
+            print(
+                "Please enter a valid question."
+            )
+
             continue
+
+        command = question.lower()
+
+        # ----------------------------------
+        # Help command
+        # ----------------------------------
+
+        if command == "/help":
+
+            display_help()
+
+            continue
+
+        # ----------------------------------
+        # History command
+        # ----------------------------------
+
+        if command == "/history":
+
+            display_history(memory)
+
+            continue
+
+        # ----------------------------------
+        # Clear memory command
+        # ----------------------------------
+
+        if command == "/clear":
+
+            memory.clear()
+
+            print(
+                "\nConversation memory cleared."
+            )
+
+            print(
+                "The video index remains available."
+            )
+
+            continue
+
+        # ----------------------------------
+        # Statistics command
+        # ----------------------------------
+
+        if command == "/stats":
+
+            display_stats(
+                memory,
+                response_times,
+                session_start,
+                debug_mode
+            )
+
+            continue
+
+        # ----------------------------------
+        # Debug command
+        # ----------------------------------
+
+        if command == "/debug":
+
+            debug_mode = not debug_mode
+
+            print(
+                "\nDebug mode:",
+                "ON" if debug_mode else "OFF"
+            )
+
+            continue
+
+        # ----------------------------------
+        # Unknown command validation
+        # ----------------------------------
+
+        if command.startswith("/"):
+
+            print(
+                "\nUnknown command."
+            )
+
+            print(
+                "Type /help to view commands."
+            )
+
+            continue
+
+        # ----------------------------------
+        # Process normal user question
+        # ----------------------------------
 
         try:
 
             start_time = perf_counter()
 
-            # Execute RAG chain
-            result = rag_chain.invoke(question)
+            result = ask_question(
 
-            answer = result["answer"]
+                question=question,
 
-            documents = result["documents"]
+                memory=memory,
+
+                rag_chain=rag_chain
+            )
 
             elapsed_time = (
                 perf_counter() - start_time
             )
 
-            # Display answer
+            response_times.append(
+                elapsed_time
+            )
+
+            # Display debug information
+            if debug_mode:
+
+                display_debug(result)
+
+            # Warn about degraded retrieval
+            if result["normalization_failed"]:
+
+                print(
+                    "\nWarning: Query normalization "
+                    "failed. Using the original question."
+                )
+
             print("\nLearnMind AI:")
 
-            print(answer)
+            print(result["answer"])
 
-            # Display cited sources
             display_sources(
-                answer,
-                documents
+
+                result["answer"],
+
+                result["documents"]
             )
 
             print(
@@ -206,15 +527,28 @@ def chat_loop(rag_chain):
 
         except Exception as error:
 
-            print("\nUnable to generate an answer.")
+            print(
+                "\nUnable to generate an answer."
+            )
 
-            print("Reason:", error)
+            print(
+                "Error type:",
+                type(error).__name__
+            )
 
             print("Please try again.")
 
+    # Display final session statistics
+    display_stats(
+        memory,
+        response_times,
+        session_start,
+        debug_mode
+    )
+
 
 # ==========================================
-# 5. Main application
+# 9. Main application
 # ==========================================
 
 def main():
@@ -229,13 +563,14 @@ def main():
 
         if not url:
 
-            print("YouTube URL cannot be empty.")
+            print(
+                "YouTube URL cannot be empty."
+            )
+
             return
 
-        # Initialize chatbot once
         rag_chain = initialize_chatbot(url)
 
-        # Start question-answer loop
         chat_loop(rag_chain)
 
     except KeyboardInterrupt:
@@ -252,16 +587,22 @@ def main():
 
     except Exception as error:
 
-        print("\nApplication error:", error)
+        print(
+            "\nApplication error:",
+            type(error).__name__
+        )
 
     finally:
 
-        print("\nThank you for using LearnMind AI!")
+        print(
+            "\nThank you for using LearnMind AI!"
+        )
 
 
 # ==========================================
-# 6. Entry point
+# 10. Application entry point
 # ==========================================
 
 if __name__ == "__main__":
+
     main()
